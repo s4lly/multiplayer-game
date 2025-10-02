@@ -1,5 +1,12 @@
-import { Session, Channel } from "better-sse";
+import { Session, Channel, createChannel } from "better-sse";
 import { DoublyLinkedList } from "@datastructures-js/linked-list";
+import { GameState, Player, GameStatus, Move } from "@/types";
+import { v4 as uuidv4 } from "uuid";
+import { createClient, RedisJSON } from "redis";
+import { redisClient } from "@/config/redis";
+
+export class GameAlreadyExistsError extends Error {}
+export class GameStateNotFoundError extends Error {}
 
 /**
  * Service class for managing game state
@@ -10,11 +17,81 @@ export class GameStateService {
   private waitingGames: DoublyLinkedList<Channel>;
   private playersToUnfinishedGameChannels: Map<string, Channel>;
 
+/*
+
+players:
+not really using active players
+
+games:
+waiting games meant to be games created by user and waiting for one more player
+players to unfinished games meant to track by player id a game which has started and is not finished
+
+*/
+
+  private liveGamesById: Map<string, Channel>;
+
   constructor() {
+    this.playersToUnfinishedGameChannels = new Map<string, Channel>();
+
     this.activePlayers = new DoublyLinkedList<Session>();
     this.waitingGames = new DoublyLinkedList<Channel>();
-    this.playersToUnfinishedGameChannels = new Map<string, Channel>();
+    this.liveGamesById = new Map<string, Channel>();
   }
+
+  // ----
+
+  async createNewGameState(): Promise<string> {
+    const newGameId = uuidv4();
+
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    if (await client.exists(`games:${newGameId}`)) {
+      throw new GameAlreadyExistsError(`Game ${newGameId} already exists`);
+    }
+
+    const newGameState: GameState = {
+      gameId: newGameId,
+      moves: [],
+      players: [],
+      next: null,
+      winner: null,
+      status: "before-game" as const,
+    };
+
+    await client.json.set(`games:${newGameId}`, "$", newGameState);
+
+    return newGameId;
+  }
+
+  async getGameState(gameId: string): Promise<GameState> {
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    const gameState = await client.json.get(`games:${gameId}`);
+
+    if (!gameState) {
+      throw new GameStateNotFoundError(`Game state for game ${gameId} not found`);
+    }
+
+    return gameState as unknown as GameState;
+  }
+
+  async addPlayerStateToGameState(
+    gameId: string,
+    playerState: Player
+  ): Promise<void> {
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    await client.json.arrAppend(
+      `games:${gameId}`,
+      "$.players",
+      playerState
+    );
+  }
+
+  // ----
 
   /**
    * Get the active players list
@@ -41,7 +118,15 @@ export class GameStateService {
    * Add a session to active players
    */
   addActivePlayer(session: Session): any {
-    return this.activePlayers.insertLast(session);
+    const sessionNode = this.activePlayers.insertLast(session);
+
+    // Handle session disconnection
+    session.on("disconnected", () => {
+      console.log(`Player session disconnected: ${session.state.userId}`);
+      this.removeActivePlayer(sessionNode);
+    });
+
+    return sessionNode;
   }
 
   /**
@@ -138,6 +223,29 @@ export class GameStateService {
     return undefined;
   }
 
+  async getGameChannelById(gameId: string): Promise<Channel> {
+    let channel = this.liveGamesById.get(gameId);
+
+    // Throw error if game state does not exist
+    await this.getGameState(gameId);
+
+    if (!channel) {
+      channel = createChannel({ state: { gameId } });
+    }
+
+    this.liveGamesById.set(gameId, channel);
+
+    channel.on("session-disconnected", async () => {
+      setTimeout(async () => {
+        if (channel && channel.sessionCount === 0) {
+          this.liveGamesById.delete(gameId);
+        }
+      }, 0);
+    });
+
+    return channel;
+  }
+
   /**
    * Get system status including all game state information
    */
@@ -184,9 +292,37 @@ export class GameStateService {
    * Clean up finished games from playersToUnfinishedGameChannels
    */
   cleanupFinishedGame(playerIds: string[]): void {
-    playerIds.forEach(playerId => {
+    playerIds.forEach((playerId) => {
       this.playersToUnfinishedGameChannels.delete(playerId);
     });
+  }
+
+  async setGameStateStatus(gameId: string, status: GameStatus): Promise<void> {
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    await client.json.set(`games:${gameId}`, "$.status", status);
+  }
+
+  async setGameStateNext(gameId: string, next: string): Promise<void> {
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    await client.json.set(`games:${gameId}`, "$.next", next);
+  }
+
+  async appendGameStateMoves(gameId: string, move: Move): Promise<void> {
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    await client.json.arrAppend(`games:${gameId}`, "$.moves", move);
+  }
+
+  async setGameStateWinner(gameId: string, winner: string): Promise<void> {
+    await redisClient.connect();
+    const client = redisClient.getClient();
+
+    await client.json.set(`games:${gameId}`, "$.winner", winner);
   }
 }
 

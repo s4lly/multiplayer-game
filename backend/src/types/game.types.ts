@@ -9,17 +9,25 @@ declare module "better-sse" {
   
   interface DefaultChannelState {
     gameId: string;
-    moves: Move[];
-    players: Player[];
-    next: string | null;
-    winner: string | null;
-    status: "before-game" | "playing" | "paused" | "after-game";
   }
+}
+
+export type GameStatus = "before-game" | "playing" | "paused" | "after-game";
+
+export interface GameState {
+  gameId: string;
+  moves: Move[];
+  players: Player[];
+  next: string | null;
+  winner: string | null;
+  status: GameStatus;
+  [key: string]: any; // Allow additional properties for RedisJSON compatibility
 }
 
 export interface Player {
   playerId: string;
   character: string;
+  [key: string]: any; // Allow additional properties for RedisJSON compatibility
 }
 
 export interface Move {
@@ -31,4 +39,5 @@ export interface Move {
     r: number;
     c: number;
   };
+  [key: string]: any; // Allow additional properties for RedisJSON compatibility
 }
