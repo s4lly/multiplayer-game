@@ -1,4 +1,4 @@
-import { Move } from "../types/index.js";
+import { Move } from "@/types/index.js";
 
 /**
  * Determines the winner of a tic-tac-toe game based on moves

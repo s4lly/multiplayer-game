@@ -7,7 +7,7 @@ import {
   addPlayerToGame,
   createGame,
 } from "../services/gameMatchingService.js";
-import { gameStateService } from "../services/gameStateService.js";
+import { gameStateService } from "@/services/gameStateService.js";
 import { getUserId, requireUserId } from "../utils/authUtils.js";
 
 // Game state is now managed by GameStateService
@@ -59,8 +59,6 @@ export const gameStream = async (req: RequestWithSession, res: Response) => {
       res.status(400).json({ error: "Bad Request: Invalid game ID format" });
       return;
     }
-
-    console.log(`User ${userId} attempting to join game ${gameId}`);
 
     // IMPORTANT: Validate game state BEFORE creating SSE session
     // to avoid "headers already sent" errors

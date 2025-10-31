@@ -4,6 +4,7 @@ import { GameState, Player, GameStatus, Move } from "@/types";
 import { v4 as uuidv4 } from "uuid";
 import { createClient, RedisJSON } from "redis";
 import { redisClient } from "@/config/redis";
+import { setupSessionDisconnectedEventHandlers, setupSessionRegisteredEventHandlers } from "@/utils/channelUtils";
 
 export class GameAlreadyExistsError extends Error {}
 export class GameStateNotFoundError extends Error {}
@@ -194,6 +195,10 @@ players to unfinished games meant to track by player id a game which has started
     let channel = this.liveGamesById.get(gameId);
     if (!channel) {
       channel = createChannel({ state: { gameId } });
+
+      setupSessionRegisteredEventHandlers(channel, this)
+      setupSessionDisconnectedEventHandlers(channel, this)
+
       this.liveGamesById.set(gameId, channel);
 
       // TODO: maybe move to game matching service setup game channel event handlers
