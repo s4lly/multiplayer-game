@@ -90,12 +90,12 @@ export const gameStream = async (req: RequestWithSession, res: Response) => {
 
     // ----
 
+    const gameState = await gameStateService.getGameState(gameId);
+
     // Broadcast start event if game just started
     if (await gameStateService.shouldGameStart(gameId)) {
       const playingStatus = "playing";
-
       await gameStateService.setGameStateStatus(gameId, playingStatus);
-      const gameState = await gameStateService.getGameState(gameId);
 
       gameChannel.broadcast(
         {
@@ -104,6 +104,16 @@ export const gameStream = async (req: RequestWithSession, res: Response) => {
           // and then have to retrieve here again
           next: gameState.next,
           status: playingStatus,
+        },
+        "start"
+      );
+    }
+
+    if (await gameStateService.isGamePaused(gameId)) {
+      gameChannel.broadcast(
+        {
+          next: gameState.next,
+          status: "paused",
         },
         "start"
       );
@@ -392,10 +402,10 @@ export const gameMoves = async (req: RequestWithSession, res: Response) => {
     // Then broadcast to SSE clients
     gameChannel.broadcast(move, "move");
 
-    const newMoves = [...gameState.moves, move]
+    const newMoves = [...gameState.moves, move];
     const winner = getWinner(newMoves);
     if (winner || newMoves.length === 9) {
-      const afterGameStatus = "after-game"
+      const afterGameStatus = "after-game";
       gameStateService.setGameStateStatus(gameId, afterGameStatus);
 
       if (winner) {

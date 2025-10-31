@@ -4,7 +4,10 @@ import { GameState, Player, GameStatus, Move } from "@/types";
 import { v4 as uuidv4 } from "uuid";
 import { createClient, RedisJSON } from "redis";
 import { redisClient } from "@/config/redis";
-import { setupSessionDisconnectedEventHandlers, setupSessionRegisteredEventHandlers } from "@/utils/channelUtils";
+import {
+  setupSessionDisconnectedEventHandlers,
+  setupSessionRegisteredEventHandlers,
+} from "@/utils/channelUtils";
 
 export class GameAlreadyExistsError extends Error {}
 export class GameStateNotFoundError extends Error {}
@@ -196,8 +199,8 @@ players to unfinished games meant to track by player id a game which has started
     if (!channel) {
       channel = createChannel({ state: { gameId } });
 
-      setupSessionRegisteredEventHandlers(channel, this)
-      setupSessionDisconnectedEventHandlers(channel, this)
+      setupSessionRegisteredEventHandlers(channel, this);
+      setupSessionDisconnectedEventHandlers(channel, this);
 
       this.liveGamesById.set(gameId, channel);
 
@@ -301,6 +304,13 @@ players to unfinished games meant to track by player id a game which has started
       gameChannel.sessionCount === 2 &&
       (gameState.status === "before-game" || gameState.status === "paused")
     );
+  }
+
+  async isGamePaused(gameId: string) {
+    const gameState = await gameStateService.getGameState(gameId);
+    const gameChannel = await this.getGameChannelById(gameId);
+
+    return gameChannel.sessionCount === 1 && gameState.status === "paused";
   }
 }
 
