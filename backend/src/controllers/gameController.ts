@@ -4,7 +4,6 @@ import { createSession, Session } from "better-sse";
 import { Move, RequestWithSession } from "../types/index.js";
 import { getWinner } from "../utils/gameUtils.js";
 import {
-  retrieveExistingGame,
   addPlayerToGame,
   createGame,
 } from "../services/gameMatchingService.js";
@@ -84,57 +83,49 @@ export const gameStream = async (req: RequestWithSession, res: Response) => {
     // Add session to active players
     gameStateService.addActivePlayer(playerSession);
 
-    const gameState = await gameStateService.getGameState(gameId);
-
-    // Check if game should start BEFORE registering session to avoid sending stale status
-    const shouldStartGame =
-      gameChannel.sessionCount === 1 &&
-      (gameState.status === "before-game" || gameState.status === "paused");
-
-    if (shouldStartGame) {
-      console.log(`Starting game ${gameId} with 2 players`);
-
-      // Remove game from waiting games queue since it's starting
-      gameStateService.removeWaitingGame(gameChannel);
-
-      // Add all players to unfinished game channels
-      for (const player of gameState.players) {
-        gameStateService.addPlayerToUnfinishedGame(
-          player.playerId,
-          gameChannel
-        );
-      }
-
-      await gameStateService.setGameStateStatus(gameId, "playing");
-    }
+    // ----
 
     // Register session to game channel
     gameChannel.register(playerSession);
 
     playerSession.push(`Successfully joined game: ${gameChannel.state.gameId}`);
 
+    // ----
+
     // Broadcast start event if game just started
-    if (shouldStartGame) {
+    if (await gameStateService.shouldGameStart(gameId)) {
+      // console.log(`Starting game ${gameId} with 2 players`);
+      const playingStatus = "playing";
+      await gameStateService.setGameStateStatus(gameId, playingStatus);
+      const gameState = await gameStateService.getGameState(gameId);
+
       gameChannel.broadcast(
         {
+          // TODO should know here which player is next
+          // should not have to rely on other code updating
+          // and then have to retrieve here again
           next: gameState.next,
-          status: gameState.status,
+          status: playingStatus,
         },
         "start"
       );
     }
 
     // Broadcast join event
+    // console.log(
+    //   "joined game, sending join event, joined player state: ",
+    //   playerState
+    // );
     gameChannel.broadcast(
       {
         ...playerState,
         gameId: gameChannel.state.gameId,
-        status: gameState.status,
+        // status: gameState.status,
       },
       "join"
     );
 
-    console.log(`User ${userId} successfully joined game ${gameId}`);
+    // console.log(`User ${userId} successfully joined game ${gameId}`);
   } catch (error) {
     console.error("Error in gameStream:", error);
 
@@ -306,9 +297,7 @@ export const gameMoves = async (req: RequestWithSession, res: Response) => {
   const gameState = await gameStateService.getGameState(gameId);
 
   // Check if user is a player in this game
-  const player = gameState.players.find(
-    (player) => player.playerId === id
-  );
+  const player = gameState.players.find((player) => player.playerId === id);
 
   if (!player) {
     res.status(403).json({ error: "You are not a player in this game" });
@@ -399,7 +388,7 @@ export const gameMoves = async (req: RequestWithSession, res: Response) => {
 
     // Update game state
     await gameStateService.appendGameStateMoves(gameId, move);
-    gameStateService.setGameStateNext(gameId, newNext);
+    await gameStateService.setGameStateNext(gameId, newNext);
 
     // Send HTTP response immediately
     res.status(200).json({
@@ -412,20 +401,17 @@ export const gameMoves = async (req: RequestWithSession, res: Response) => {
     // Then broadcast to SSE clients
     gameChannel.broadcast(move, "move");
 
-    const updatedGameState = await gameStateService.getGameState(gameId);
-
-    const winner = getWinner(updatedGameState.moves);
-    if (winner || updatedGameState.moves.length === 9) {
-      gameStateService.setGameStateStatus(gameId, "after-game");
+    const newMoves = [...gameState.moves, move]
+    const winner = getWinner(newMoves);
+    if (winner || newMoves.length === 9) {
+      const afterGameStatus = "after-game"
+      gameStateService.setGameStateStatus(gameId, afterGameStatus);
 
       if (winner) {
         gameStateService.setGameStateWinner(gameId, winner);
       }
 
-      gameChannel.broadcast(
-        { winner, status: updatedGameState.status },
-        "end"
-      );
+      gameChannel.broadcast({ winner, status: afterGameStatus }, "end");
     }
   } catch (error) {
     console.error("Error processing move:", error);

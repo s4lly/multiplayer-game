@@ -17,6 +17,7 @@ export const getUserId = async (req: RequestWithSession): Promise<string> => {
   // If no session user, try to create one or use query parameter
   if (!userId) {
     if (req.query.userId) {
+      console.log("creating session user data using query parameter")
       // For backwards compatibility, accept userId from query but create session
       userId = req.query.userId as string;
       // Create user session if it doesn't exist
@@ -27,6 +28,7 @@ export const getUserId = async (req: RequestWithSession): Promise<string> => {
         };
       }
     } else {
+      console.log("creating session user data using uuid")
       // No user ID provided at all, create a new session user
       userId = uuidv4();
       req.session.user = {
