@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const JoinEventSchema = z.object({
   gameId: z.string(),
-  // status: z.enum(["before-game", "playing", "paused", "after-game"]),
   playerId: z.string(),
   character: z.string(),
 });

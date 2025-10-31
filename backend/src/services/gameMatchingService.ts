@@ -52,6 +52,8 @@ export interface AddPlayerToGameParams {
   gameStateService: GameStateService;
 }
 
+// TODO looks like we return existings player state as well, not just create new
+// - consider throwing or renmaing function
 export const addPlayerToGame = async (
   params: AddPlayerToGameParams
 ): Promise<Player> => {
@@ -134,12 +136,6 @@ export const createGame = async (
     const newGameId = await gameStateService.createNewGameState();
     const gameChannel = await gameStateService.getGameChannelById(newGameId);
 
-    // Add the game to the waiting games queue
-    // HERE replace with redis queue
-    // don't think we need anymore since just query and note store
-    // we can still consider queue in redis but no longer need in local state
-    // gameStateService.addWaitingGame(gameChannel);
-
     // Set up event handlers for the new game channel
     setupGameChannelEventHandlers(gameChannel, gameStateService);
 
@@ -167,7 +163,7 @@ const setupGameChannelEventHandlers = (
 ): void => {
   gameChannel.on("session-registered", async (session) => {
     console.log("game channel on session-registered");
-    console.log("session count:", gameChannel.sessionCount);
+    console.log("-- session count:", gameChannel.sessionCount);
 
     const gameState = await gameStateService.getGameState(
       gameChannel.state.gameId
@@ -176,6 +172,8 @@ const setupGameChannelEventHandlers = (
     if (!gameState) {
       throw new Error(`Game ${gameChannel.state.gameId} not found`);
     }
+
+    // ----
 
     await session.batch((buffer) => {
       // Send join events for existing players with current status
@@ -223,57 +221,51 @@ const setupGameChannelEventHandlers = (
     });
   });
 
-  // gameChannel.on("session-disconnected", async (session) => {
-  //   console.log("game channel on session-disconnected");
+  gameChannel.on("session-disconnected", async (session) => {
+    console.log("game channel on session-disconnected");
 
-  //   setTimeout(async () => {
-  //     console.log("session count:", gameChannel.sessionCount);
-  //     console.log("active sessions:", gameChannel.activeSessions.length);
+    setTimeout(async () => {
+      console.log("-- session count:", gameChannel.sessionCount);
 
-  //     const gameState = await gameStateService.getGameState(
-  //       gameChannel.state.gameId
-  //     );
+      const gameState = await gameStateService.getGameState(
+        gameChannel.state.gameId
+      );
 
-  //     if (!gameState) {
-  //       throw new Error(`Game ${gameChannel.state.gameId} not found`);
-  //     }
+      if (!gameState) {
+        throw new Error(`Game ${gameChannel.state.gameId} not found`);
+      }
 
-  //     // if 1 person remaining and game is before-game, means game has not started
-  //     // should not get here, game should start immediately after two players join
+      // if 1 person remaining and game is before-game, means game has not started
+      // should not get here, game should start immediately after two players join
 
-  //     // if 1 person remaining and game is playing, second player has left
-  //     // don't add to waiting games queue, only for before-game, should add to playersToUnfinishedGameChannels
-  //     // will get added to playersToUnfinishedGameChannels when last player leaves, below condition
-  //     if (gameChannel.sessionCount === 1 && gameState.status === "playing") {
-  //       const playerState = gameState.players.find(
-  //         (player) => player.playerId === session.state.userId
-  //       )!;
+      // if 1 person remaining and game is playing, second player has left
+      if (gameChannel.sessionCount === 1 && gameState.status === "playing") {
+        const playerState = gameState.players.find(
+          (player) => player.playerId === session.state.userId
+        );
 
-  //       const pausedStatus = "paused";
-  //       await gameStateService.setGameStateStatus(
-  //         gameChannel.state.gameId,
-  //         pausedStatus
-  //       );
-  //       gameChannel.broadcast(
-  //         {
-  //           ...playerState,
-  //           gameId: gameChannel.state.gameId,
-  //           status: pausedStatus,
-  //         },
-  //         "leave"
-  //       );
-  //     }
+        if (!playerState) {
+          throw new Error("Unexpected, session without association disconnected")
+        }
 
-  //     // if 0 person remaining and game is before-game, means game has not started
-  //     // ok to leave in waiting games and should not add to playersToUnfinishedGameChannels, game hasn't started
+        const pausedStatus = "paused";
+        await gameStateService.setGameStateStatus(
+          gameChannel.state.gameId,
+          pausedStatus
+        );
+        gameChannel.broadcast(
+          {
+            ...playerState,
+            gameId: gameChannel.state.gameId,
+            status: pausedStatus,
+          },
+          "leave"
+        );
+      }
 
-  //     // if 0 person remaining and game is playing, means game has not ended
-  //     // not in waiting games and should leave in playersToUnfinishedGameChannels, game hasn't ended
-
-  //     // if 0 person remaining and game is playing, means game has ended
-  //     // not in waiting games and should leave in playersToUnfinishedGameChannels, game has ended
-  //     if (gameChannel.sessionCount === 0 && gameState.status === "after-game") {
-  //     }
-  //   }, 0);
-  // });
+      // if 0 person remaining and game is playing, means game has ended
+      if (gameChannel.sessionCount === 0 && gameState.status === "after-game") {
+      }
+    }, 0);
+  });
 };

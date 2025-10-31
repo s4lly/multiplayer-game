@@ -77,10 +77,8 @@ function GamePage() {
         // HERE
         setGame((prev) => {
           return {
+            ...prev,
             gameId: result.data.gameId,
-            status: prev.status,
-            next: prev.next,
-            winner: prev.winner,
           };
         });
 

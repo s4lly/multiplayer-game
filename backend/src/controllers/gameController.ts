@@ -94,8 +94,8 @@ export const gameStream = async (req: RequestWithSession, res: Response) => {
 
     // Broadcast start event if game just started
     if (await gameStateService.shouldGameStart(gameId)) {
-      // console.log(`Starting game ${gameId} with 2 players`);
       const playingStatus = "playing";
+
       await gameStateService.setGameStateStatus(gameId, playingStatus);
       const gameState = await gameStateService.getGameState(gameId);
 
@@ -112,20 +112,13 @@ export const gameStream = async (req: RequestWithSession, res: Response) => {
     }
 
     // Broadcast join event
-    // console.log(
-    //   "joined game, sending join event, joined player state: ",
-    //   playerState
-    // );
     gameChannel.broadcast(
       {
         ...playerState,
         gameId: gameChannel.state.gameId,
-        // status: gameState.status,
       },
       "join"
     );
-
-    // console.log(`User ${userId} successfully joined game ${gameId}`);
   } catch (error) {
     console.error("Error in gameStream:", error);
 
