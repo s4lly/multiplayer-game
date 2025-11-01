@@ -207,6 +207,7 @@ function Lobby() {
               <h2 className="text-xl font-semibold mb-4">
                 Waiting Games ({lobbyData.waitingGames.length})
               </h2>
+              <p className="text-gray-600 text-sm">Waiting games are games that are waiting for one more player to join.</p>
               {lobbyData.waitingGames.length === 0 ? (
                 <p className="text-gray-600 text-sm">No waiting games found.</p>
               ) : (
@@ -241,6 +242,7 @@ function Lobby() {
               <h2 className="text-xl font-semibold mb-4">
                 Unfinished Games ({lobbyData.unfinishedGames.length})
               </h2>
+              <p className="text-gray-600 text-sm">Unfinished games are games that have started and have not yet reached the end state.</p>
               {lobbyData.unfinishedGames.length === 0 ? (
                 <p className="text-gray-600 text-sm">No unfinished games found.</p>
               ) : (

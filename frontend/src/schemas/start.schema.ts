@@ -7,6 +7,7 @@ export const StartEventSchema = z.object({
 
 export type StartEvent = z.infer<typeof StartEventSchema>;
 
+// TODO consider renaming to "status" event. i want to use for pure status updates.
 export function parseStartEventFromSSE(
   rawData: string
 ): { success: true; data: StartEvent } | { success: false; error: string } {

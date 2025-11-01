@@ -1,15 +1,15 @@
-import { createFileRoute, useParams } from '@tanstack/react-router'
+import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { parseMoveEventFromSSE, type MoveEvent } from "../schemas/move.schema";
 import { parseJoinEventFromSSE } from "../schemas/join.schema";
 import { parseStartEventFromSSE } from "../schemas/start.schema";
 import { parseLeaveEventFromSSE } from "../schemas/leave.schema";
 import { parseEndEventFromSSE } from "../schemas/end.schema";
-import { useRequireAuth } from '../hooks/useAuth'
+import { useRequireAuth } from "../hooks/useAuth";
 
-export const Route = createFileRoute('/game/$gameId')({
+export const Route = createFileRoute("/game/$gameId")({
   component: GamePage,
-})
+});
 
 type Player = {
   playerId: string;
@@ -26,12 +26,22 @@ type Game = {
 type Board = (MoveEvent | null)[][];
 
 function GamePage() {
-  const { gameId } = useParams({ from: '/game/$gameId' });
+  const { gameId } = useParams({ from: "/game/$gameId" });
   const [player, setPlayer] = useState<Player>();
   const [opponent, setOpponent] = useState<Player>();
-  const [game, setGame] = useState<Game>();
+  const [game, setGame] = useState<Game>({
+    gameId,
+    next: null,
+    winner: null,
+    status: "before-game",
+  });
   const [moves, setMoves] = useState<MoveEvent[]>([]);
-  const { user, isLoading, error: authError, isAuthenticated } = useRequireAuth()
+  const {
+    user,
+    isLoading,
+    error: authError,
+    isAuthenticated,
+  } = useRequireAuth();
 
   const BASE_URL = "http://localhost:5001";
 
@@ -50,7 +60,9 @@ function GamePage() {
   useEffect(() => {
     if (!isAuthenticated || !user || !gameId) return;
 
-    const sse = new EventSource(`${BASE_URL}/api/games/${gameId}/stream?userId=${user.id}`);
+    const sse = new EventSource(
+      `${BASE_URL}/api/games/${gameId}/stream?userId=${user.id}`
+    );
 
     const handleMessage = (event: MessageEvent) => {
       console.log("SSE message", event.data);
@@ -62,12 +74,11 @@ function GamePage() {
       if (result.success) {
         console.log("Join event:", result.data);
 
+        // HERE
         setGame((prev) => {
           return {
+            ...prev,
             gameId: result.data.gameId,
-            status: result.data.status,
-            next: prev?.next ?? null,
-            winner: prev?.winner ?? null,
           };
         });
 
@@ -119,11 +130,11 @@ function GamePage() {
       if (result.success) {
         console.log("Start event:", result.data);
 
-        setGame((prev) =>
-          prev
-            ? { ...prev, next: result.data.next, status: result.data.status }
-            : undefined
-        );
+        setGame((prev) => ({
+          ...prev,
+          next: result.data.next,
+          status: result.data.status,
+        }));
       } else {
         console.error("Failed to parse start event data:", result.error);
       }
@@ -134,9 +145,7 @@ function GamePage() {
 
       if (result.success) {
         setMoves((prev) => [...prev, result.data]);
-        setGame((prev) =>
-          prev ? { ...prev, next: result.data.next } : undefined
-        );
+        setGame((prev) => ({ ...prev, next: result.data.next }));
       } else {
         console.error("Failed to parse move event data:", result.error);
       }
@@ -148,15 +157,11 @@ function GamePage() {
       if (result.success) {
         console.log("End event:", result.data);
 
-        setGame((prev) =>
-          prev
-            ? {
-                ...prev,
-                winner: result.data.winner,
-                status: result.data.status,
-              }
-            : undefined
-        );
+        setGame((prev) => ({
+          ...prev,
+          winner: result.data.winner,
+          status: result.data.status,
+        }));
       } else {
         console.error("Failed to parse end event data:", result.error);
       }
@@ -220,7 +225,7 @@ function GamePage() {
           <div className="text-lg">Loading...</div>
         </div>
       </div>
-    )
+    );
   }
 
   // Show error state if authentication failed
@@ -232,7 +237,7 @@ function GamePage() {
           <p>{authError.message}</p>
         </div>
       </div>
-    )
+    );
   }
 
   // Show authentication required message if not authenticated
@@ -244,7 +249,7 @@ function GamePage() {
           <p>Please wait while we authenticate you...</p>
         </div>
       </div>
-    )
+    );
   }
 
   return (
